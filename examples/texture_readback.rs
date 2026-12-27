@@ -40,7 +40,7 @@ fn setup(world: &mut World) {
                 scale: Vec3::splat(5.0),
                 ..default()
             },
-            Sprite::from_image(shader.readback_texture.clone()),
+            Sprite::from_image(shader.texture.clone()),
             ComputeNode::<ShaderTextureGenerator> {
                 limit: 1,
                 ..default()
@@ -84,10 +84,6 @@ pub struct ShaderTextureGenerator {
     // Input color
     #[uniform(1)]
     pub color: LinearRgba,
-
-    // Texture where data will be read back to from GPU.
-    // We only need this because we want to render the read back texture.
-    readback_texture: Handle<Image>,
 }
 impl ShaderTextureGenerator {
     /// Defines the generated image size.
@@ -116,26 +112,22 @@ impl ShaderTextureGenerator {
         commands.entity(trigger.entity).remove::<Readback>();
     }
     /// Handle readback events.
-    fn on_readback(
-        trigger: On<ReadbackComplete>,
-        shaders: Query<&Self>,
-        mut images: ResMut<Assets<Image>>,
-    ) {
-        // Copy readback buffer to the render texture so we can see it.
-        // Then save it as a PNG.
-        let image_handle = shaders
-            .get(trigger.entity)
-            .unwrap()
-            .readback_texture
-            .clone();
-        if let Some(mut image) = images.get_mut(&image_handle) {
-            image.data = Some(trigger.event().data.clone());
-            info!("Readback");
-            if let Ok(DynamicImage::ImageRgba32F(rgba)) = image.clone().try_into_dynamic() {
-                let _ = rgba.save("target/readback_output.png");
-            }
-        } else {
-            warn!("Handle not ready: {:?}", image_handle);
+    fn on_readback(trigger: On<ReadbackComplete>) {
+        info!("on_readback");
+        let pixels = trigger
+            .data
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+            .collect();
+        let size = Self::image_size();
+        let Some(image) = image::Rgba32FImage::from_raw(size.width, size.height, pixels) else {
+            return;
+        };
+        if let Err(e) = DynamicImage::from(image)
+            .to_rgba8()
+            .save("output/readback_output.png")
+        {
+            warn!("Failed to save PNG: {e}");
         }
     }
 }
@@ -166,7 +158,6 @@ impl FromWorld for ShaderTextureGenerator {
         image.texture_descriptor.usage |= TextureUsages::COPY_SRC | TextureUsages::STORAGE_BINDING;
         Self {
             texture: world.add_asset(image.clone()),
-            readback_texture: world.add_asset(image),
             color: LinearRgba::new(1.0, 1.0, 1.0, 1.0),
         }
     }
