@@ -15,7 +15,6 @@ use bevy::{
         world::Ref,
     },
     extract::MainEntity,
-    material::AlphaMode,
     math::UVec3,
     render::{
         Extract, ExtractSchedule, MainWorld, Render, RenderApp, RenderStartup, RenderSystems,
@@ -66,7 +65,9 @@ impl<S: ComputeShader> Plugin for ComputeShaderPlugin<S> {
     }
 }
 
-/// Trait to implement for a custom compute shader.
+/// Trait to define a copmute shader on a component whose data can be treated
+/// as a bind group.
+/// This component will be extracted to the render world.
 pub trait ComputeShader:
     AsBindGroup
     + Clone
@@ -74,25 +75,20 @@ pub trait ComputeShader:
     + Component
     + ExtractComponent<RenderApp, Out = Self, QueryFilter = Changed<Self>>
 {
+    /// Asset path or handle to the shader.
+    fn compute_shader() -> ShaderRef;
     /// Get a unique name for this class.
     fn unique_name() -> &'static str {
         std::any::type_name::<Self>()
     }
-    /// Asset path or handle to the shader.
-    fn compute_shader() -> ShaderRef;
+    /// Entry point for the shader.
+    fn entry_point() -> &'static str {
+        "main"
+    }
     /// Workgroup size. Must be the same across all instances.
     fn workgroup_size() -> UVec3;
     /// Workgroup count.
     fn workgroup_count(&self) -> UVec3;
-    /// Alpha mode.
-    fn alpha_mode(&self) -> AlphaMode {
-        AlphaMode::Blend
-    }
-    /// Iteration limit for nodes of this compute shader.
-    /// The default limit of zero means there is no limit.
-    fn limit(&self) -> usize {
-        0
-    }
 }
 
 /// Defines the pipeline for the compute shader.
@@ -126,7 +122,7 @@ impl<S: ComputeShader> ComputePipeline<S> {
                     ShaderDefVal::UInt("WORKGROUP_SIZE_Y".into(), workgroup_size.y),
                     ShaderDefVal::UInt("WORKGROUP_SIZE_Z".into(), workgroup_size.z),
                 ],
-                entry_point: Some("main".into()),
+                entry_point: Some(S::entry_point().into()),
                 zero_initialize_workgroup_memory: true,
                 ..default()
             }),
@@ -217,7 +213,8 @@ impl<S: ComputeShader> ComputeNode<S> {
                     .remove::<(S, ComputeNode<S>, ComputeNodeBindGroup<S>)>();
             }
         }
-        // Update changed data.
+        // For nodes changed in Main world, update them and remove the bind group
+        // to force re-preparing it.
         for (entity, node, shader) in &nodes {
             let Some(extracted_shader) = S::extract_component(shader) else {
                 commands
@@ -321,7 +318,6 @@ impl<S: ComputeShader> ComputeNodeBindGroup<S> {
     ) {
         let param = &mut param.into_inner();
         for (entity, node) in nodes.iter() {
-            // info!("prepare_bind_groups");
             if let Ok(bind_group) = node.as_bind_group(
                 &pipeline.layout,
                 &render_device,
@@ -330,7 +326,6 @@ impl<S: ComputeShader> ComputeNodeBindGroup<S> {
                 &shader_buffer_assets,
                 param,
             ) {
-                // info!("prepare_bind_groups done");
                 commands.entity(entity).insert(Self {
                     bind_group: bind_group.bind_group,
                     _marker: PhantomData,
