@@ -135,9 +135,6 @@ impl ComputeShader for ShaderTextureGenerator {
     fn compute_shader() -> ShaderRef {
         "shaders/texture_readback.wesl".into()
     }
-    fn workgroup_size() -> UVec3 {
-        UVec3::new(1, 1, 1)
-    }
     fn workgroup_count(&self) -> UVec3 {
         let image_size = Self::image_size();
         UVec3::new(image_size.width, image_size.height, 1)

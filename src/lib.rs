@@ -85,8 +85,10 @@ pub trait ComputeShader:
     fn entry_point() -> &'static str {
         "main"
     }
-    /// Workgroup size. Must be the same across all instances.
-    fn workgroup_size() -> UVec3;
+    /// Workgroup size.
+    fn workgroup_size() -> UVec3 {
+        UVec3::new(1, 1, 1)
+    }
     /// Workgroup count.
     fn workgroup_count(&self) -> UVec3;
 }

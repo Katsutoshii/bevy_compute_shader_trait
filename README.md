@@ -6,13 +6,11 @@
 
 Crate to abstract away the boilerplate of creating compute shaders with readback in the Bevy game engine.
 
-This based on the GPU readback example ([gpu_readback.rs](https://github.com/bevyengine/bevy/blob/main/examples/shader/gpu_readback.rs)).
-
 ## Usage
 
 ```rs
 use bevy_compute_shader_trait::{
-    ComputeShader, ComputeShaderPlugin, ReadbackLimit
+    ComputeShader, ComputeShaderPlugin
 };
 
 /// Custom compute shader input.
@@ -22,34 +20,36 @@ pub struct CustomComputeShader {
     #[storage_texture(0, image_format=Rgba32Float, access=WriteOnly)]
     texture: Handle<Image>,
 }
-impl ComputeShader for CustomComputeShader {
-    /// Path to your compute shader WGSL file.
+impl ComputeShader for ShaderTextureGenerator {
     fn compute_shader() -> ShaderRef {
-        "shaders/texture_readback.wgsl".into()
+        "shaders/texture_readback.wesl".into()
     }
-    /// Workgroup size for the compute shader.
-    fn workgroup_size() -> UVec3 {
+    fn workgroup_count(&self) -> UVec3 {
         UVec3::new(64, 64, 1)
     }
-    /// Indicate which buffer/texture should be read back to CPU.
-    fn readback(&self) -> Option<Readback> {
-        Some(Readback::texture(self.texture.clone()))
-    }
-    /// Handle readback events.
-    fn on_readback(trigger: Trigger<ReadbackComplete>, mut world: DeferredWorld) {
-        // ...
-    }
+}
+
+/// Spawn the shader component and a corresponding ComputeNode to track
+/// its iterations.
+fn setup(world: &mut World) {
+    let shader = CustomComputeShader::from_world(world);
+    commands.spawn(
+        ComputeNode::<CustomComputeShader> {
+            limit: 1,
+            ..default()
+        },
+        shader
+    );
 }
 
 fn main() {
     App::new()
         .add_plugins((
             ComputeShaderPlugin::<CustomComputeShader> {
-                limit: ReadbackLimit::Finite(1),
-                remove_on_complete: false,
                 ..default()
             },
         ))
+        .add_systems(Startup, setup)
         .run();
 }
 ```
