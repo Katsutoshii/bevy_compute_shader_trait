@@ -30,3 +30,8 @@ thiserror = "2.0"
 
 [[example]]
 name = "texture_readback"
+
+
+[package.metadata.wgsl-analyzer]
+edition = "2026_pre"
+root = "src"
